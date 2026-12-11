@@ -4,6 +4,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# Rapport de test : ne jamais le committer
+reports/
+
 # Cache des modèles : ne jamais le committer
 .cache/
 

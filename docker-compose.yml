@@ -1,0 +1,62 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.18.2
+    volumes:
+      - qdrant-storage:/qdrant/storage
+    networks:
+      - exam_network # réseau bridge commun
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+  
+  verdict_api: # Api fournie à lancer en premier
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: verdict_api # nom du conteneur pour réutilisation dns
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    secrets:
+      - verdict_api_key
+    environment:
+      QDRANT_URL: ${QDRANT_URL}
+    volumes:
+      - hf-cache:/home/appuser/.cache/huggingface
+    networks:
+      - exam_network # bridge réseau
+    ports:
+      - "8000:8000" # exposition
+
+  test_api: # Api de test à lancer en second
+    profiles: ["test"] # profil uniquement pour les test pendant docker compose --profile test
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: test_api # nom du conteneur pour réutilisation
+    depends_on:
+      verdict_api:
+        condition: service_healthy
+    secrets:
+      - verdict_api_key
+    environment:
+      REPORT_FILE: /reports/test_report.txt # chemin du rapport de test
+      API_URL: http://verdict_api:8000
+    volumes:
+      - ./reports:/reports # rapport accessible sur la machine hôte
+    networks:
+      - exam_network # bridge réseau pour communication entre conteneurs
+
+volumes:
+  qdrant-storage:
+  hf-cache:
+
+networks:
+  exam_network:
+
+secrets:
+  verdict_api_key:
+    file: ./verdict_api_key.txt
